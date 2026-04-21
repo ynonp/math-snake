@@ -13,19 +13,34 @@ type GameStatus = 'playing' | 'gameOver';
 const GRID_SIZE = 20;
 const GAME_TICK_INTERVAL = 150;
 
+const INITIAL_SNAKE: Position[] = [
+  { x: 10, y: 10 },
+  { x: 9, y: 10 },
+  { x: 8, y: 10 },
+];
+
+function generateApple(snakeBody: Position[]): Position {
+  let pos: Position;
+  do {
+    pos = {
+      x: Math.floor(Math.random() * GRID_SIZE),
+      y: Math.floor(Math.random() * GRID_SIZE),
+    };
+  } while (snakeBody.some((s) => s.x === pos.x && s.y === pos.y));
+  return pos;
+}
+
 export default function Home() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationFrameRef = useRef<number>();
   const gameTickRef = useRef<NodeJS.Timeout>();
 
-  const [snake, setSnake] = useState<Position[]>([
-    { x: 10, y: 10 },
-    { x: 9, y: 10 },
-    { x: 8, y: 10 },
-  ]);
+  const [snake, setSnake] = useState<Position[]>(INITIAL_SNAKE);
   const [direction, setDirection] = useState<Direction>('right');
   const [gameStatus, setGameStatus] = useState<GameStatus>('playing');
   const [canvasSize, setCanvasSize] = useState(400);
+  const [apple, setApple] = useState<Position>(() => generateApple(INITIAL_SNAKE));
+  const appleRef = useRef<Position>(apple);
 
   // Direction queue to prevent input loss during rapid key presses
   const directionQueueRef = useRef<Direction[]>([]);
@@ -134,6 +149,15 @@ export default function Home() {
           return prevSnake;
         }
 
+        // Check if snake eats the apple
+        if (newHead.x === appleRef.current.x && newHead.y === appleRef.current.y) {
+          const grownSnake = [newHead, ...prevSnake];
+          const newApple = generateApple(grownSnake);
+          appleRef.current = newApple;
+          setApple(newApple);
+          return grownSnake;
+        }
+
         // Update snake position (move all segments)
         const newSnake = [newHead, ...prevSnake.slice(0, -1)];
         return newSnake;
@@ -191,6 +215,15 @@ export default function Home() {
         );
       });
 
+      // Draw apple
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(
+        apple.x * cellSize + 1,
+        apple.y * cellSize + 1,
+        cellSize - 2,
+        cellSize - 2
+      );
+
       // Draw game over message
       if (gameStatus === 'gameOver') {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
@@ -213,7 +246,7 @@ export default function Home() {
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [snake, gameStatus, canvasSize]);
+  }, [snake, apple, gameStatus, canvasSize]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-900">
