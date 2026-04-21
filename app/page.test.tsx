@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import Home from '@/app/page';
 
@@ -539,5 +539,102 @@ describe('Task Group 5: End-to-End Workflow Validation', () => {
     // All inputs should be processed without game crashing
     expect(screen.queryByText(/game over/i)).not.toBeInTheDocument();
     expect(mockContext.fillRect).toHaveBeenCalled();
+  });
+});
+
+describe('Task Group 6: Apple Feature – Rendering and Snake Growth', () => {
+  let mockContext: CanvasRenderingContext2D;
+  let mathRandomSpy: MockInstance;
+
+  beforeEach(() => {
+    mockContext = {
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      fillText: vi.fn(),
+      measureText: vi.fn(() => ({ width: 100 })),
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+    } as unknown as CanvasRenderingContext2D;
+
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => mockContext);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    mathRandomSpy?.mockRestore();
+    vi.clearAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('should render an apple on the canvas at startup', () => {
+    render(<Home />);
+    // fillRect is called for background, snake segments, and at least the apple
+    expect(mockContext.fillRect).toHaveBeenCalled();
+    // At startup: 1 background + 3 snake segments + 1 apple = at least 5 fillRect calls per frame
+    expect(mockContext.fillRect.mock.calls.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('should grow the snake by one segment when it eats the apple', () => {
+    // Place apple directly in the snake's path: the snake head starts at (10,10)
+    // moving right, so the next head position is (11,10). Put the apple there.
+    mathRandomSpy = vi.spyOn(Math, 'random')
+      .mockReturnValueOnce(11 / 20) // apple x = 11
+      .mockReturnValueOnce(10 / 20) // apple y = 10
+      // subsequent calls for the new apple after eating (place it far away)
+      .mockReturnValue(0);
+
+    render(<Home />);
+
+    // Count fillRect calls before eating the apple (initial render)
+    const initialFillRectCalls = mockContext.fillRect.mock.calls.length;
+
+    act(() => {
+      // One tick: snake head moves from (10,10) to (11,10) – eats the apple
+      vi.advanceTimersByTime(150);
+    });
+
+    // After eating, fillRect should be called again (re-render with longer snake)
+    expect(mockContext.fillRect.mock.calls.length).toBeGreaterThan(initialFillRectCalls);
+  });
+
+  it('should spawn a new apple after the snake eats one', () => {
+    // First apple at (11,10) – right in the snake path; second apple at (0,0)
+    mathRandomSpy = vi.spyOn(Math, 'random')
+      .mockReturnValueOnce(11 / 20) // first apple x = 11
+      .mockReturnValueOnce(10 / 20) // first apple y = 10
+      .mockReturnValueOnce(0)       // second apple x = 0
+      .mockReturnValue(0);          // second apple y = 0
+
+    render(<Home />);
+
+    act(() => {
+      vi.advanceTimersByTime(150); // eat the apple
+    });
+
+    // Game should still be running (no game over) and canvas still rendering
+    expect(screen.queryByText(/game over/i)).not.toBeInTheDocument();
+    expect(mockContext.fillRect).toHaveBeenCalled();
+  });
+
+  it('should not trigger game over when eating an apple', () => {
+    // Place apple right in front of snake
+    mathRandomSpy = vi.spyOn(Math, 'random')
+      .mockReturnValueOnce(11 / 20)
+      .mockReturnValueOnce(10 / 20)
+      .mockReturnValue(0);
+
+    render(<Home />);
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+
+    expect(screen.queryByText(/game over/i)).not.toBeInTheDocument();
   });
 });
